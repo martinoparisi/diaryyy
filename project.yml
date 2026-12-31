@@ -46,6 +46,7 @@ targets:
     sources:
       - Tests
       - Sources/Journal.swift
+      - Sources/Connect.swift
     settings:
       GENERATE_INFOPLIST_FILE: YES
       PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).diaryyyTests

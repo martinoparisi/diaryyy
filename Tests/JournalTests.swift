@@ -67,3 +67,31 @@ import CoreGraphics
     let s = try String(contentsOf: dir.appendingPathComponent(Journal.day(day) + ".md"), encoding: .utf8)
     #expect(s == "---\ndate: \(Journal.day(day))\nformat: diaryyy-v1\n---\n\na\nb\n")
 }
+
+@Test func claudeSkillFollowsTheChosenFolders() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("skills/diaryyy/SKILL.md")
+    let alone = ClaudeSkill.text(diary: "/d", notes: ""), linked = ClaudeSkill.text(diary: "/d", notes: "/my notes")
+    #expect(alone.hasPrefix("---\nname: diaryyy\ndescription: "))
+    #expect(alone.contains("`/d`") && !alone.contains("Second brain"))
+    #expect(linked.hasPrefix(alone) && linked.contains("\n## Second brain\n") && linked.contains("`/my notes`"))
+
+    #expect(ClaudeSkill.status(alone, at: file) == .missing)
+    try ClaudeSkill.install(alone, at: file)
+    #expect(ClaudeSkill.status(alone, at: file) == .installed)
+    #expect(ClaudeSkill.status(linked, at: file) == .outdated)
+    try ClaudeSkill.install(linked, at: file)
+    #expect(ClaudeSkill.status(linked, at: file) == .installed)
+    try ClaudeSkill.remove(at: file)
+    #expect(ClaudeSkill.status(linked, at: file) == .missing)
+}
+
+@Test func obsidianVaultsLastOpenedFirst() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    #expect(Obsidian.vaults(in: file) == [])
+    try #"{"vaults":{"a":{"path":"/old","ts":1},"b":{"path":"/new","ts":2,"open":true}},"cli":true}"#
+        .write(to: file, atomically: true, encoding: .utf8)
+    #expect(Obsidian.vaults(in: file) == ["/new", "/old"])
+}
