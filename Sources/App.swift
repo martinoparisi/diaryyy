@@ -10,17 +10,36 @@ struct DiaryyyApp: App {
         } label: {
             Image(systemName: rec.paused ? "pause.circle" : rec.current.isEmpty ? "circle.dashed" : "record.circle")
         }
+        Window("diaryyy", id: "welcome") {
+            WelcomeView(rec: rec)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(rec.setupDone ? .suppressed : .presented)
+        .restorationBehavior(.disabled)
     }
 }
 
 struct MenuContent: View {
     @Bindable var rec: Recorder
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        if rec.setupDone {
+            controls
+        } else {
+            Text("Non registra: configurazione da completare")
+        }
+        Button(rec.setupDone ? "Tutorial…" : "Completa la configurazione…") {
+            openWindow(id: "welcome")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Divider()
+        Button("Esci") { NSApp.terminate(nil) }
+    }
+
+    @ViewBuilder private var controls: some View {
         if !rec.hasPermission {
-            Button("Concedi Registrazione schermo…") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-            }
+            Button("Concedi Registrazione schermo…") { Recorder.openPermissionSettings() }
             Text("Poi esci e riapri diaryyy")
             Divider()
         }
@@ -38,7 +57,5 @@ struct MenuContent: View {
         }
         Toggle("Avvia al login", isOn: $rec.launchAtLogin)
         Button("Apri cartella") { NSWorkspace.shared.open(Journal.root) }
-        Divider()
-        Button("Esci") { NSApp.terminate(nil) }
     }
 }

@@ -6,13 +6,16 @@ import ServiceManagement
 /// Every 5 s: OCR of the frontmost window, grouped into blocks (same window, max 5 min) appended to ~/diaryyy/<day>.md.
 @Observable
 final class Recorder {
+    /// Password managers: no OCR and no clipboard, time still tracked.
     static let defaultExcluded = [
-        // Familiar's blacklist + games seen in its data (no OCR, time still tracked)
-        "Geometry Dash", "Lunar Client", "Minecraft Launcher", "Roblox", "Steam", "PS Remote Play", "java",
-        // password managers
         "Password", "Passwords", "1Password", "Bitwarden", "Accesso Portachiavi", "Keychain Access",
     ]
 
+    /// False until the first-run tutorial is finished. Nothing is recorded before that.
+    /// "loginSet" was written by versions without the tutorial: those installs keep recording after an update.
+    var setupDone = UserDefaults.standard.bool(forKey: "setupDone") || UserDefaults.standard.bool(forKey: "loginSet") {
+        didSet { UserDefaults.standard.set(setupDone, forKey: "setupDone") }
+    }
     var paused = UserDefaults.standard.bool(forKey: "paused") {
         didSet { UserDefaults.standard.set(paused, forKey: "paused"); if paused { close(at: .now) } }
     }
@@ -41,13 +44,8 @@ final class Recorder {
         ? UserDefaults.standard.double(forKey: "blockSeconds") : 300
 
     init() {
-        if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+        if setupDone, !hasPermission { CGRequestScreenCaptureAccess() }
         try? FileManager.default.createDirectory(at: Journal.root, withIntermediateDirectories: true)
-        // Register the login item once, only from the installed copy (never from a build folder).
-        if Bundle.main.bundlePath.hasPrefix("/Applications/"), !UserDefaults.standard.bool(forKey: "loginSet") {
-            UserDefaults.standard.set(true, forKey: "loginSet")
-            launchAtLogin = true
-        }
         timers = [
             Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Task { @MainActor in await self.tick() } },
             Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { self.pollClipboard() } },
@@ -62,6 +60,22 @@ final class Recorder {
         }
     }
 
+    static func openPermissionSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+    }
+
+    /// macOS applies a new Screen Recording permission only after a restart of the app.
+    func relaunch() {
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.createsNewApplicationInstance = true
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: cfg)
+                NSApp.terminate(nil)
+            } catch { lastError = error.localizedDescription }
+        }
+    }
+
     func tick() async {
         guard !busy else { return }
         busy = true
@@ -69,7 +83,7 @@ final class Recorder {
         let now = Date()
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
-        guard !paused, !locked, idle < 300, let app = NSWorkspace.shared.frontmostApplication else {
+        guard setupDone, !paused, !locked, idle < 300, let app = NSWorkspace.shared.frontmostApplication else {
             close(at: idle >= 300 ? now.addingTimeInterval(-idle) : now)
             clips.removeAll()
             current = ""
@@ -116,7 +130,7 @@ final class Recorder {
         clipCount = pb.changeCount
         let types = pb.types ?? []
         // Password managers mark their copies as concealed/transient (nspasteboard.org convention).
-        guard !paused,
+        guard setupDone, !paused,
               !types.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")),
               !types.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")),
               !excluded.contains(Self.clean(NSWorkspace.shared.frontmostApplication?.localizedName ?? "")),

@@ -1,0 +1,15 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -scheme diaryyy -derivedDataPath build/dd test
+      - run: xcodebuild -scheme diaryyy -configuration Release -derivedDataPath build/dd build
