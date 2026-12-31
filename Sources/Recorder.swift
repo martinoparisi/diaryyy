@@ -12,7 +12,8 @@ final class Recorder {
     ]
 
     /// False until the first-run tutorial is finished. Nothing is recorded before that.
-    var setupDone = UserDefaults.standard.bool(forKey: "setupDone") {
+    /// "loginSet" was written by versions without the tutorial: those installs keep recording after an update.
+    var setupDone = UserDefaults.standard.bool(forKey: "setupDone") || UserDefaults.standard.bool(forKey: "loginSet") {
         didSet { UserDefaults.standard.set(setupDone, forKey: "setupDone") }
     }
     var paused = UserDefaults.standard.bool(forKey: "paused") {
